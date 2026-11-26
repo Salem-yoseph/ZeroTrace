@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="dark light">
+  <title>{{ app_name }} — Offline Metadata Sanitizer</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230f172a'/%3E%3Cpath d='M32 10L50 18V31C50 42.6 42.3 52.3 32 55C21.7 52.3 14 42.6 14 31V18L32 10Z' fill='none' stroke='%2310b981' stroke-width='4'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <div class="brand">
+        <svg class="brand-icon" viewBox="0 0 64 64" width="36" height="36" fill="none" aria-hidden="true">
+          <rect width="64" height="64" rx="16" fill="#0f172a"/>
+          <path d="M32 10L50 18V31C50 42.6 42.3 52.3 32 55C21.7 52.3 14 42.6 14 31V18L32 10Z" stroke="#10b981" stroke-width="3" stroke-linejoin="round"/>
+          <path d="M24 26H40L24 38H40" stroke="#f8fafc" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <div>
+          <h1 class="brand-title">{{ app_name }}</h1>
+          <p class="brand-subtitle">Offline-First, Zero-Logging Metadata Sanitizer</p>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <span id="status-pill" class="status-pill" data-state="checking">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span id="status-text">Checking local engine…</span>
+        </span>
+        <button
+          type="button"
+          class="btn btn-ghost"
+          command="show-modal"
+          commandfor="privacy-dialog"
+          id="open-privacy-btn"
+        >
+          Privacy Guarantee
+        </button>
+        <button
+          type="button"
+          class="btn btn-ghost"
+          id="theme-toggle-btn"
+          aria-pressed="false"
+        >
+          Theme: Dark
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="main-shell">
+    <section class="hero-strip" aria-labelledby="hero-heading">
+      <div>
+        <h2 id="hero-heading">Sanitize hidden tracking metadata before sharing</h2>
+        <p class="hero-copy">
+          Strips EXIF GPS coordinates, camera &amp; lens serials, timestamps, XMP/IPTC packets,
+          and PDF author/creator records strictly in RAM (<code>io.BytesIO</code>) on <code>127.0.0.1:5001</code>.
+        </p>
+      </div>
+      <ul class="format-badges" aria-label="Supported formats">
+        <li>.JPG / .JPEG</li>
+        <li>.PNG</li>
+        <li>.WEBP</li>
+        <li>.PDF</li>
+      </ul>
+    </section>
+
+    <section class="dropzone-section" aria-label="File selection">
+      <div
+        id="dropzone"
+        class="dropzone"
+        tabindex="0"
+        role="region"
+        aria-label="Drop images or PDF documents here"
+      >
+        <input
+          id="file-input"
+          type="file"
+          multiple
+          accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf"
+          class="visually-hidden"
+        >
+        <div class="dropzone-content">
+          <svg class="dropzone-svg" viewBox="0 0 48 48" width="44" height="44" fill="none" aria-hidden="true">
+            <path d="M24 31V11M24 11L16 19M24 11L32 19" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M10 31V35C10 37.2091 11.7909 39 14 39H34C36.2091 39 38 37.2091 38 35V31" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
+          </svg>
+          <p class="dropzone-title">Drop files here to inspect &amp; sanitize in RAM</p>
+          <p class="dropzone-hint">Supports JPG, JPEG, PNG, WebP, and PDF up to 50 MB per file</p>
+          <button type="button" id="browse-btn" class="btn btn-primary">
+            Select Files
+          </button>
+        </div>
+      </div>
+
+      <details class="options-disclosure">
+        <summary>Sanitization Controls</summary>
+        <div class="options-grid">
+          <label class="toggle-option">
+            <input type="checkbox" id="opt-strip-icc">
+            <span>
+              <strong>Strip ICC Color Profiles</strong>
+              <small>Removes embedded display/printer calibration profiles for maximum anonymity.</small>
+            </span>
+          </label>
+
+          <label class="toggle-option">
+            <input type="checkbox" id="opt-strip-annots">
+            <span>
+              <strong>Strip PDF Annotations &amp; Comments</strong>
+              <small>Removes PDF sticky notes, review author names, and annotation timestamps.</small>
+            </span>
+          </label>
+
+          <div class="range-option">
+            <label for="opt-jpeg-quality">
+              <strong>JPEG Re-encode Quality: <span id="jpeg-quality-val">95</span>%</strong>
+              <small>Used when re-encoding JPEG images cleanly without EXIF/APP segments.</small>
+            </label>
+            <input type="range" id="opt-jpeg-quality" min="75" max="100" value="95" step="1">
+          </div>
+        </div>
+      </details>
+    </section>
+
+    <section class="workspace-section" aria-labelledby="queue-heading">
+      <div class="workspace-toolbar">
+        <div class="workspace-title-group">
+          <h2 id="queue-heading">File Queue</h2>
+          <span id="queue-stats" class="queue-stats">0 files queued</span>
+        </div>
+        <div class="workspace-actions">
+          <button type="button" id="strip-all-btn" class="btn btn-primary" disabled>
+            Strip All Metadata
+          </button>
+          <button type="button" id="download-zip-btn" class="btn btn-secondary" disabled>
+            Download Clean ZIP
+          </button>
+          <button type="button" id="clear-queue-btn" class="btn btn-ghost" disabled>
+            Clear Queue
+          </button>
+        </div>
+      </div>
+
+      <div id="live-status" class="live-status" aria-live="polite"></div>
+
+      <div id="empty-state" class="empty-state">
+        <p>No files queued yet. Drop an image or PDF above to inspect hidden tracking metadata.</p>
+      </div>
+
+      <ul id="file-list" class="file-list" hidden></ul>
+    </section>
+
+    <section id="comparison-section" class="comparison-section" aria-labelledby="comparison-heading" hidden>
+      <div class="comparison-header">
+        <div>
+          <h2 id="comparison-heading">Before vs. After Metadata Inspection</h2>
+          <p id="comparison-subtitle" class="comparison-subtitle"></p>
+        </div>
+        <div id="comparison-actions" class="comparison-actions"></div>
+      </div>
+
+      <div id="comparison-metrics" class="comparison-metrics"></div>
+
+      <div class="inspect-table-wrap">
+        <table class="inspect-table">
+          <thead>
+            <tr>
+              <th scope="col">Risk</th>
+              <th scope="col">Category</th>
+              <th scope="col">Source</th>
+              <th scope="col">Tag</th>
+              <th scope="col">Before (Original)</th>
+              <th scope="col">After (Sanitized)</th>
+            </tr>
+          </thead>
+          <tbody id="comparison-table-body"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <p>
+      <strong>{{ app_name }} v{{ app_version }}</strong> — Bound strictly to <code>127.0.0.1:5001</code>.
+      100% RAM processing. Zero disk writes. Zero request logging.
+    </p>
+  </footer>
+
+  <dialog id="privacy-dialog" class="modal-dialog" closedby="any" aria-labelledby="privacy-dialog-title">
+    <div class="dialog-header">
+      <h1 id="privacy-dialog-title" class="dialog-title">Offline &amp; Zero-Logging Architecture</h1>
+      <form method="dialog">
+        <button type="submit" class="btn btn-ghost" aria-label="Close privacy dialog">Close</button>
+      </form>
+    </div>
+    <div class="dialog-body">
+      <dl class="privacy-list">
+        <div>
+          <dt>100% Local Loopback</dt>
+          <dd>Bound strictly to <code>127.0.0.1:5001</code>. Strict Content-Security-Policy blocks external scripts, fonts, and network beacons.</dd>
+        </div>
+        <div>
+          <dt>Zero Request &amp; IP Logging</dt>
+          <dd><code>SilentRequestHandler</code> disables Werkzeug/Flask access and error loggers. Filenames, IP addresses, and metadata are never logged.</dd>
+        </div>
+        <div>
+          <dt>Strictly In-Memory RAM (io.BytesIO)</dt>
+          <dd>Uploaded files are parsed and sanitized in RAM buffers and never saved to disk or temporary folders.</dd>
+        </div>
+        <div>
+          <dt>Before vs. After Verification</dt>
+          <dd>Every sanitized image and PDF is re-inspected immediately after cleaning to confirm tracking tags are eliminated.</dd>
+        </div>
+      </dl>
+    </div>
+  </dialog>
+
+  <script src="{{ url_for('static', filename='js/app.js') }}" defer></script>
+</body>
+</html>
